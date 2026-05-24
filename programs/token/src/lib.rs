@@ -2,6 +2,7 @@
 
 pub use token_core as core;
 
+pub mod authority;
 pub mod burn;
 pub mod initialize;
 pub mod mint;

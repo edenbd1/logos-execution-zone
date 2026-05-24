@@ -4,6 +4,8 @@ use borsh::{BorshDeserialize, BorshSerialize};
 use nssa_core::account::{AccountId, Data};
 use serde::{Deserialize, Serialize};
 
+pub use lez_approval::{ApprovalError, Authority};
+
 /// Token Program Instruction.
 #[derive(Serialize, Deserialize)]
 pub enum Instruction {
@@ -60,6 +62,45 @@ pub enum Instruction {
     /// - NFT Master Token Holding account (authorized),
     /// - NFT Printed Copy Token Holding account (uninitialized, authorized).
     PrintNft,
+
+    /// Create a new fungible token definition with a mint authority.
+    ///
+    /// Required accounts:
+    /// - Token Definition account (uninitialized, authorized),
+    /// - Token Holding account (uninitialized, authorized).
+    NewFungibleDefinitionWithAuthority {
+        name: String,
+        initial_supply: u128,
+        authority: AccountId,
+    },
+
+    /// Mint tokens gated by the recorded mint authority.
+    ///
+    /// Required accounts:
+    /// - Token Definition account (initialized, authorized),
+    /// - Token Holding account (uninitialized or authorized and initialized),
+    /// - Authority signer account (authorized).
+    MintWithAuthority {
+        amount_to_mint: u128,
+        authority_signer: AccountId,
+    },
+
+    /// Rotate the mint authority to a new admin.
+    ///
+    /// Required accounts:
+    /// - Token Definition account (initialized, authorized),
+    /// - Authority signer account (authorized).
+    RotateAuthority {
+        new_authority: AccountId,
+        authority_signer: AccountId,
+    },
+
+    /// Permanently revoke the mint authority (makes supply fixed).
+    ///
+    /// Required accounts:
+    /// - Token Definition account (initialized, authorized),
+    /// - Authority signer account (authorized).
+    RevokeAuthority { authority_signer: AccountId },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -86,6 +127,29 @@ pub enum TokenDefinition {
         printable_supply: u128,
         metadata_id: AccountId,
     },
+    FungibleWithAuthority {
+        name: String,
+        total_supply: u128,
+        metadata_id: Option<AccountId>,
+        authority: Authority,
+    },
+}
+
+impl TokenDefinition {
+    #[must_use]
+    pub const fn authority(&self) -> Option<&Authority> {
+        match self {
+            Self::FungibleWithAuthority { authority, .. } => Some(authority),
+            Self::Fungible { .. } | Self::NonFungible { .. } => None,
+        }
+    }
+
+    pub const fn authority_mut(&mut self) -> Option<&mut Authority> {
+        match self {
+            Self::FungibleWithAuthority { authority, .. } => Some(authority),
+            Self::Fungible { .. } | Self::NonFungible { .. } => None,
+        }
+    }
 }
 
 impl TryFrom<&Data> for TokenDefinition {
@@ -151,10 +215,12 @@ impl TokenHolding {
         definition: &TokenDefinition,
     ) -> Self {
         match definition {
-            TokenDefinition::Fungible { .. } => Self::Fungible {
-                definition_id,
-                balance: 0,
-            },
+            TokenDefinition::Fungible { .. } | TokenDefinition::FungibleWithAuthority { .. } => {
+                Self::Fungible {
+                    definition_id,
+                    balance: 0,
+                }
+            }
             TokenDefinition::NonFungible { .. } => Self::NftPrintedCopy {
                 definition_id,
                 owned: false,

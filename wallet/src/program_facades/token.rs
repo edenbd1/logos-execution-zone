@@ -775,4 +775,205 @@ impl Token<'_> {
                 (resp, first)
             })
     }
+
+    pub async fn send_new_definition_with_authority(
+        &self,
+        definition_account_id: AccountId,
+        supply_account_id: AccountId,
+        name: String,
+        initial_supply: u128,
+        authority: AccountId,
+    ) -> Result<HashType, ExecutionFailureKind> {
+        let account_ids = vec![definition_account_id, supply_account_id];
+        let program_id = nssa::program::Program::token().id();
+        let instruction = Instruction::NewFungibleDefinitionWithAuthority {
+            name,
+            initial_supply,
+            authority,
+        };
+        let nonces = self
+            .0
+            .get_accounts_nonces(account_ids.clone())
+            .await
+            .map_err(ExecutionFailureKind::SequencerError)?;
+        let message = nssa::public_transaction::Message::try_new(
+            program_id,
+            account_ids,
+            nonces,
+            instruction,
+        )
+        .unwrap();
+
+        let def_private_key = self
+            .0
+            .storage
+            .key_chain()
+            .pub_account_signing_key(definition_account_id)
+            .ok_or(ExecutionFailureKind::KeyNotFoundError)?;
+        let supply_private_key = self
+            .0
+            .storage
+            .key_chain()
+            .pub_account_signing_key(supply_account_id)
+            .ok_or(ExecutionFailureKind::KeyNotFoundError)?;
+
+        let witness_set = nssa::public_transaction::WitnessSet::for_message(
+            &message,
+            &[def_private_key, supply_private_key],
+        );
+
+        let tx = nssa::PublicTransaction::new(message, witness_set);
+
+        Ok(self
+            .0
+            .sequencer_client
+            .send_transaction(NSSATransaction::Public(tx))
+            .await?)
+    }
+
+    pub async fn send_mint_with_authority(
+        &self,
+        definition_account_id: AccountId,
+        holder_account_id: AccountId,
+        amount: u128,
+        authority_signer: AccountId,
+    ) -> Result<HashType, ExecutionFailureKind> {
+        let account_ids = vec![definition_account_id, holder_account_id];
+        let instruction = Instruction::MintWithAuthority {
+            amount_to_mint: amount,
+            authority_signer,
+        };
+
+        let mut nonces = self
+            .0
+            .get_accounts_nonces(vec![definition_account_id])
+            .await
+            .map_err(ExecutionFailureKind::SequencerError)?;
+
+        let mut private_keys = Vec::new();
+        let definition_sk = self
+            .0
+            .storage
+            .key_chain()
+            .pub_account_signing_key(definition_account_id)
+            .ok_or(ExecutionFailureKind::KeyNotFoundError)?;
+        private_keys.push(definition_sk);
+
+        if let Some(holder_sk) = self
+            .0
+            .storage
+            .key_chain()
+            .pub_account_signing_key(holder_account_id)
+        {
+            private_keys.push(holder_sk);
+            let recipient_nonces = self
+                .0
+                .get_accounts_nonces(vec![holder_account_id])
+                .await
+                .map_err(ExecutionFailureKind::SequencerError)?;
+            nonces.extend(recipient_nonces);
+        }
+
+        let message = nssa::public_transaction::Message::try_new(
+            Program::token().id(),
+            account_ids,
+            nonces,
+            instruction,
+        )
+        .unwrap();
+        let witness_set =
+            nssa::public_transaction::WitnessSet::for_message(&message, &private_keys);
+
+        let tx = nssa::PublicTransaction::new(message, witness_set);
+
+        Ok(self
+            .0
+            .sequencer_client
+            .send_transaction(NSSATransaction::Public(tx))
+            .await?)
+    }
+
+    pub async fn send_rotate_authority(
+        &self,
+        definition_account_id: AccountId,
+        new_authority: AccountId,
+        authority_signer: AccountId,
+    ) -> Result<HashType, ExecutionFailureKind> {
+        let account_ids = vec![definition_account_id];
+        let instruction = Instruction::RotateAuthority {
+            new_authority,
+            authority_signer,
+        };
+
+        let nonces = self
+            .0
+            .get_accounts_nonces(account_ids.clone())
+            .await
+            .map_err(ExecutionFailureKind::SequencerError)?;
+
+        let message = nssa::public_transaction::Message::try_new(
+            Program::token().id(),
+            account_ids,
+            nonces,
+            instruction,
+        )
+        .unwrap();
+
+        let definition_sk = self
+            .0
+            .storage
+            .key_chain()
+            .pub_account_signing_key(definition_account_id)
+            .ok_or(ExecutionFailureKind::KeyNotFoundError)?;
+        let witness_set =
+            nssa::public_transaction::WitnessSet::for_message(&message, &[definition_sk]);
+
+        let tx = nssa::PublicTransaction::new(message, witness_set);
+
+        Ok(self
+            .0
+            .sequencer_client
+            .send_transaction(NSSATransaction::Public(tx))
+            .await?)
+    }
+
+    pub async fn send_revoke_authority(
+        &self,
+        definition_account_id: AccountId,
+        authority_signer: AccountId,
+    ) -> Result<HashType, ExecutionFailureKind> {
+        let account_ids = vec![definition_account_id];
+        let instruction = Instruction::RevokeAuthority { authority_signer };
+
+        let nonces = self
+            .0
+            .get_accounts_nonces(account_ids.clone())
+            .await
+            .map_err(ExecutionFailureKind::SequencerError)?;
+
+        let message = nssa::public_transaction::Message::try_new(
+            Program::token().id(),
+            account_ids,
+            nonces,
+            instruction,
+        )
+        .unwrap();
+
+        let definition_sk = self
+            .0
+            .storage
+            .key_chain()
+            .pub_account_signing_key(definition_account_id)
+            .ok_or(ExecutionFailureKind::KeyNotFoundError)?;
+        let witness_set =
+            nssa::public_transaction::WitnessSet::for_message(&message, &[definition_sk]);
+
+        let tx = nssa::PublicTransaction::new(message, witness_set);
+
+        Ok(self
+            .0
+            .sequencer_client
+            .send_transaction(NSSATransaction::Public(tx))
+            .await?)
+    }
 }

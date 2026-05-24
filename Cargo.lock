@@ -4767,6 +4767,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "lez-approval"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "nssa_core",
+ "serde",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.183"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9660,6 +9669,7 @@ name = "token_core"
 version = "0.1.0"
 dependencies = [
  "borsh",
+ "lez-approval",
  "nssa_core",
  "serde",
 ]
@@ -9668,6 +9678,7 @@ dependencies = [
 name = "token_program"
 version = "0.1.0"
 dependencies = [
+ "lez-approval",
  "nssa_core",
  "token_core",
 ]

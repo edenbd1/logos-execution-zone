@@ -10,10 +10,15 @@ use nssa_core::{
     program::Claim,
 };
 use token_core::{
-    MetadataStandard, NewTokenDefinition, NewTokenMetadata, TokenDefinition, TokenHolding,
+    Authority, MetadataStandard, NewTokenDefinition, NewTokenMetadata, TokenDefinition,
+    TokenHolding,
 };
 
 use crate::{
+    authority::{
+        mint_with_authority, new_fungible_definition_with_authority, revoke_authority,
+        rotate_authority,
+    },
     burn::burn,
     mint::mint,
     new_definition::{new_definition_with_metadata, new_fungible_definition},
@@ -1044,5 +1049,233 @@ fn print_nft_success() {
     assert_eq!(
         *post_printed.account(),
         AccountForTests::holding_account_printed_nft().account
+    );
+}
+
+// ---- Authority tests ----
+
+fn authority_admin_id() -> AccountId {
+    AccountId::new([50; 32])
+}
+
+fn authority_other_id() -> AccountId {
+    AccountId::new([51; 32])
+}
+
+fn authority_new_admin_id() -> AccountId {
+    AccountId::new([52; 32])
+}
+
+fn make_authority_definition(authority: Authority) -> AccountWithMetadata {
+    AccountWithMetadata {
+        account: Account {
+            program_owner: [5_u32; 8],
+            balance: 0_u128,
+            data: Data::from(&TokenDefinition::FungibleWithAuthority {
+                name: String::from("auth_token"),
+                total_supply: 1000,
+                metadata_id: None,
+                authority,
+            }),
+            nonce: 0_u128.into(),
+        },
+        is_authorized: true,
+        account_id: IdForTests::pool_definition_id(),
+    }
+}
+
+#[test]
+fn new_definition_with_authority_succeeds() {
+    let definition_account = AccountForTests::definition_account_uninit();
+    let holding_account = AccountForTests::holding_account_uninit();
+
+    let post_states = new_fungible_definition_with_authority(
+        definition_account,
+        holding_account,
+        String::from("auth_token"),
+        1000,
+        authority_admin_id(),
+    );
+
+    let [def_post, holding_post] = post_states.try_into().unwrap();
+    let def: TokenDefinition = TokenDefinition::try_from(&def_post.account().data).unwrap();
+    match def {
+        TokenDefinition::FungibleWithAuthority {
+            authority,
+            total_supply,
+            ..
+        } => {
+            assert_eq!(authority.admin(), Some(authority_admin_id()));
+            assert_eq!(total_supply, 1000);
+        }
+        _ => panic!("Expected FungibleWithAuthority"),
+    }
+    let holding: TokenHolding = TokenHolding::try_from(&holding_post.account().data).unwrap();
+    match holding {
+        TokenHolding::Fungible { balance, .. } => assert_eq!(balance, 1000),
+        _ => panic!("Expected Fungible holding"),
+    }
+}
+
+#[test]
+fn mint_with_authority_succeeds() {
+    let definition_account = make_authority_definition(Authority::new(authority_admin_id()));
+    let holding_account = AccountForTests::holding_account_uninit();
+
+    let post_states = mint_with_authority(
+        definition_account,
+        holding_account,
+        500,
+        authority_admin_id(),
+    );
+
+    let [def_post, holding_post] = post_states.try_into().unwrap();
+    let def: TokenDefinition = TokenDefinition::try_from(&def_post.account().data).unwrap();
+    match def {
+        TokenDefinition::FungibleWithAuthority { total_supply, .. } => {
+            assert_eq!(total_supply, 1500);
+        }
+        _ => panic!("Expected FungibleWithAuthority"),
+    }
+    let holding: TokenHolding = TokenHolding::try_from(&holding_post.account().data).unwrap();
+    match holding {
+        TokenHolding::Fungible { balance, .. } => assert_eq!(balance, 500),
+        _ => panic!("Expected Fungible holding"),
+    }
+}
+
+#[test]
+#[should_panic(expected = "Unauthorized")]
+fn mint_with_authority_wrong_signer_panics() {
+    let definition_account = make_authority_definition(Authority::new(authority_admin_id()));
+    let holding_account = AccountForTests::holding_account_uninit();
+
+    let _post_states = mint_with_authority(
+        definition_account,
+        holding_account,
+        500,
+        authority_other_id(),
+    );
+}
+
+#[test]
+#[should_panic(expected = "Renounced")]
+fn mint_after_revoke_panics() {
+    let definition_account = make_authority_definition(Authority::renounced());
+    let holding_account = AccountForTests::holding_account_uninit();
+
+    let _post_states = mint_with_authority(
+        definition_account,
+        holding_account,
+        500,
+        authority_admin_id(),
+    );
+}
+
+#[test]
+fn rotate_authority_succeeds() {
+    let definition_account = make_authority_definition(Authority::new(authority_admin_id()));
+
+    let post_states = rotate_authority(
+        definition_account,
+        authority_new_admin_id(),
+        authority_admin_id(),
+    );
+
+    let [def_post] = post_states.try_into().unwrap();
+    let def: TokenDefinition = TokenDefinition::try_from(&def_post.account().data).unwrap();
+    match def {
+        TokenDefinition::FungibleWithAuthority { authority, .. } => {
+            assert_eq!(authority.admin(), Some(authority_new_admin_id()));
+        }
+        _ => panic!("Expected FungibleWithAuthority"),
+    }
+}
+
+#[test]
+#[should_panic(expected = "Unauthorized")]
+fn rotate_authority_wrong_signer_panics() {
+    let definition_account = make_authority_definition(Authority::new(authority_admin_id()));
+
+    let _post_states = rotate_authority(
+        definition_account,
+        authority_new_admin_id(),
+        authority_other_id(),
+    );
+}
+
+#[test]
+fn revoke_authority_succeeds() {
+    let definition_account = make_authority_definition(Authority::new(authority_admin_id()));
+
+    let post_states = revoke_authority(definition_account, authority_admin_id());
+
+    let [def_post] = post_states.try_into().unwrap();
+    let def: TokenDefinition = TokenDefinition::try_from(&def_post.account().data).unwrap();
+    match def {
+        TokenDefinition::FungibleWithAuthority { authority, .. } => {
+            assert!(authority.is_renounced());
+        }
+        _ => panic!("Expected FungibleWithAuthority"),
+    }
+}
+
+#[test]
+#[should_panic(expected = "Unauthorized")]
+fn revoke_authority_wrong_signer_panics() {
+    let definition_account = make_authority_definition(Authority::new(authority_admin_id()));
+
+    let _post_states = revoke_authority(definition_account, authority_other_id());
+}
+
+#[test]
+fn rotate_then_mint_with_new_admin_succeeds() {
+    let definition_account = make_authority_definition(Authority::new(authority_admin_id()));
+
+    let post_states = rotate_authority(
+        definition_account,
+        authority_new_admin_id(),
+        authority_admin_id(),
+    );
+
+    let [def_post] = post_states.try_into().unwrap();
+    let rotated_definition = AccountWithMetadata {
+        account: def_post.account().clone(),
+        is_authorized: true,
+        account_id: IdForTests::pool_definition_id(),
+    };
+
+    let holding_account = AccountForTests::holding_account_uninit();
+    let mint_post_states = mint_with_authority(
+        rotated_definition,
+        holding_account,
+        200,
+        authority_new_admin_id(),
+    );
+
+    let [def_final, holding_final] = mint_post_states.try_into().unwrap();
+    let def: TokenDefinition = TokenDefinition::try_from(&def_final.account().data).unwrap();
+    match def {
+        TokenDefinition::FungibleWithAuthority { total_supply, .. } => {
+            assert_eq!(total_supply, 1200);
+        }
+        _ => panic!("Expected FungibleWithAuthority"),
+    }
+    let holding: TokenHolding = TokenHolding::try_from(&holding_final.account().data).unwrap();
+    match holding {
+        TokenHolding::Fungible { balance, .. } => assert_eq!(balance, 200),
+        _ => panic!("Expected Fungible holding"),
+    }
+}
+
+#[test]
+#[should_panic(expected = "Renounced")]
+fn rotate_after_revoke_panics() {
+    let definition_account = make_authority_definition(Authority::renounced());
+
+    let _post_states = rotate_authority(
+        definition_account,
+        authority_new_admin_id(),
+        authority_admin_id(),
     );
 }

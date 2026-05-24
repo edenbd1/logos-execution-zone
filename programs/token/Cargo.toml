@@ -10,3 +10,4 @@ workspace = true
 [dependencies]
 nssa_core.workspace = true
 token_core.workspace = true
+lez-approval.workspace = true

@@ -100,6 +100,46 @@ pub enum TokenProgramAgnosticSubcommand {
         #[arg(long)]
         amount: u128,
     },
+    /// Create a new token with a mint authority.
+    NewWithAuthority {
+        #[arg(long)]
+        definition_account_id: AccountId,
+        #[arg(long)]
+        supply_account_id: AccountId,
+        #[arg(short, long)]
+        name: String,
+        #[arg(long)]
+        initial_supply: u128,
+        #[arg(long)]
+        authority: AccountId,
+    },
+    /// Mint tokens gated by the recorded mint authority.
+    MintWithAuthority {
+        #[arg(long)]
+        definition: AccountId,
+        #[arg(long)]
+        holder: AccountId,
+        #[arg(long)]
+        amount: u128,
+        #[arg(long)]
+        authority_signer: AccountId,
+    },
+    /// Rotate the mint authority to a new admin.
+    RotateAuthority {
+        #[arg(long)]
+        definition: AccountId,
+        #[arg(long)]
+        new_authority: AccountId,
+        #[arg(long)]
+        authority_signer: AccountId,
+    },
+    /// Permanently revoke the mint authority (makes supply fixed).
+    RevokeAuthority {
+        #[arg(long)]
+        definition: AccountId,
+        #[arg(long)]
+        authority_signer: AccountId,
+    },
 }
 
 impl WalletSubcommand for TokenProgramAgnosticSubcommand {
@@ -399,6 +439,54 @@ impl WalletSubcommand for TokenProgramAgnosticSubcommand {
                 };
 
                 underlying_subcommand.handle_subcommand(wallet_core).await
+            }
+            Self::NewWithAuthority {
+                definition_account_id,
+                supply_account_id,
+                name,
+                initial_supply,
+                authority,
+            } => {
+                Token(wallet_core)
+                    .send_new_definition_with_authority(
+                        definition_account_id,
+                        supply_account_id,
+                        name,
+                        initial_supply,
+                        authority,
+                    )
+                    .await?;
+                Ok(SubcommandReturnValue::Empty)
+            }
+            Self::MintWithAuthority {
+                definition,
+                holder,
+                amount,
+                authority_signer,
+            } => {
+                Token(wallet_core)
+                    .send_mint_with_authority(definition, holder, amount, authority_signer)
+                    .await?;
+                Ok(SubcommandReturnValue::Empty)
+            }
+            Self::RotateAuthority {
+                definition,
+                new_authority,
+                authority_signer,
+            } => {
+                Token(wallet_core)
+                    .send_rotate_authority(definition, new_authority, authority_signer)
+                    .await?;
+                Ok(SubcommandReturnValue::Empty)
+            }
+            Self::RevokeAuthority {
+                definition,
+                authority_signer,
+            } => {
+                Token(wallet_core)
+                    .send_revoke_authority(definition, authority_signer)
+                    .await?;
+                Ok(SubcommandReturnValue::Empty)
             }
         }
     }

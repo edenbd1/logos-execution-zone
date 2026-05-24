@@ -81,6 +81,55 @@ fn main() {
                 .expect("PrintNft instruction requires exactly two accounts");
             token_program::print_nft::print_nft(master_account, printed_account)
         }
+        Instruction::NewFungibleDefinitionWithAuthority {
+            name,
+            initial_supply,
+            authority,
+        } => {
+            let [definition_account, holding_account] = pre_states
+                .try_into()
+                .expect("NewFungibleDefinitionWithAuthority requires exactly two accounts");
+            token_program::authority::new_fungible_definition_with_authority(
+                definition_account,
+                holding_account,
+                name,
+                initial_supply,
+                authority,
+            )
+        }
+        Instruction::MintWithAuthority {
+            amount_to_mint,
+            authority_signer,
+        } => {
+            let [definition_account, user_holding_account] = pre_states
+                .try_into()
+                .expect("MintWithAuthority requires exactly two accounts");
+            token_program::authority::mint_with_authority(
+                definition_account,
+                user_holding_account,
+                amount_to_mint,
+                authority_signer,
+            )
+        }
+        Instruction::RotateAuthority {
+            new_authority,
+            authority_signer,
+        } => {
+            let [definition_account] = pre_states
+                .try_into()
+                .expect("RotateAuthority requires exactly one account");
+            token_program::authority::rotate_authority(
+                definition_account,
+                new_authority,
+                authority_signer,
+            )
+        }
+        Instruction::RevokeAuthority { authority_signer } => {
+            let [definition_account] = pre_states
+                .try_into()
+                .expect("RevokeAuthority requires exactly one account");
+            token_program::authority::revoke_authority(definition_account, authority_signer)
+        }
     };
 
     ProgramOutput::new(

@@ -11,3 +11,4 @@ workspace = true
 nssa_core.workspace = true
 serde.workspace = true
 borsh.workspace = true
+lez-approval.workspace = true
