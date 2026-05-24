@@ -50,6 +50,9 @@ pub fn mint(
                 .checked_add(amount_to_mint)
                 .expect("Total supply overflow");
         }
+        (TokenDefinition::FungibleWithAuthority { .. }, _) => {
+            panic!("Use MintWithAuthority for authority-gated tokens");
+        }
         (
             TokenDefinition::NonFungible { .. },
             TokenHolding::NftMaster { .. } | TokenHolding::NftPrintedCopy { .. },

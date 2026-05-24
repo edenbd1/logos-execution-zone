@@ -80,27 +80,21 @@ pub enum Instruction {
     /// - Token Definition account (initialized, authorized),
     /// - Token Holding account (uninitialized or authorized and initialized),
     /// - Authority signer account (authorized).
-    MintWithAuthority {
-        amount_to_mint: u128,
-        authority_signer: AccountId,
-    },
+    MintWithAuthority { amount_to_mint: u128 },
 
     /// Rotate the mint authority to a new admin.
     ///
     /// Required accounts:
     /// - Token Definition account (initialized, authorized),
     /// - Authority signer account (authorized).
-    RotateAuthority {
-        new_authority: AccountId,
-        authority_signer: AccountId,
-    },
+    RotateAuthority { new_authority: AccountId },
 
     /// Permanently revoke the mint authority (makes supply fixed).
     ///
     /// Required accounts:
     /// - Token Definition account (initialized, authorized),
     /// - Authority signer account (authorized).
-    RevokeAuthority { authority_signer: AccountId },
+    RevokeAuthority,
 }
 
 #[derive(Serialize, Deserialize)]

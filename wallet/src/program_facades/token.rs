@@ -838,15 +838,14 @@ impl Token<'_> {
         amount: u128,
         authority_signer: AccountId,
     ) -> Result<HashType, ExecutionFailureKind> {
-        let account_ids = vec![definition_account_id, holder_account_id];
+        let account_ids = vec![definition_account_id, holder_account_id, authority_signer];
         let instruction = Instruction::MintWithAuthority {
             amount_to_mint: amount,
-            authority_signer,
         };
 
-        let mut nonces = self
+        let nonces = self
             .0
-            .get_accounts_nonces(vec![definition_account_id])
+            .get_accounts_nonces(vec![definition_account_id, authority_signer])
             .await
             .map_err(ExecutionFailureKind::SequencerError)?;
 
@@ -859,20 +858,13 @@ impl Token<'_> {
             .ok_or(ExecutionFailureKind::KeyNotFoundError)?;
         private_keys.push(definition_sk);
 
-        if let Some(holder_sk) = self
+        let authority_sk = self
             .0
             .storage
             .key_chain()
-            .pub_account_signing_key(holder_account_id)
-        {
-            private_keys.push(holder_sk);
-            let recipient_nonces = self
-                .0
-                .get_accounts_nonces(vec![holder_account_id])
-                .await
-                .map_err(ExecutionFailureKind::SequencerError)?;
-            nonces.extend(recipient_nonces);
-        }
+            .pub_account_signing_key(authority_signer)
+            .ok_or(ExecutionFailureKind::KeyNotFoundError)?;
+        private_keys.push(authority_sk);
 
         let message = nssa::public_transaction::Message::try_new(
             Program::token().id(),
@@ -899,11 +891,8 @@ impl Token<'_> {
         new_authority: AccountId,
         authority_signer: AccountId,
     ) -> Result<HashType, ExecutionFailureKind> {
-        let account_ids = vec![definition_account_id];
-        let instruction = Instruction::RotateAuthority {
-            new_authority,
-            authority_signer,
-        };
+        let account_ids = vec![definition_account_id, authority_signer];
+        let instruction = Instruction::RotateAuthority { new_authority };
 
         let nonces = self
             .0
@@ -925,8 +914,16 @@ impl Token<'_> {
             .key_chain()
             .pub_account_signing_key(definition_account_id)
             .ok_or(ExecutionFailureKind::KeyNotFoundError)?;
-        let witness_set =
-            nssa::public_transaction::WitnessSet::for_message(&message, &[definition_sk]);
+        let authority_sk = self
+            .0
+            .storage
+            .key_chain()
+            .pub_account_signing_key(authority_signer)
+            .ok_or(ExecutionFailureKind::KeyNotFoundError)?;
+        let witness_set = nssa::public_transaction::WitnessSet::for_message(
+            &message,
+            &[definition_sk, authority_sk],
+        );
 
         let tx = nssa::PublicTransaction::new(message, witness_set);
 
@@ -942,8 +939,8 @@ impl Token<'_> {
         definition_account_id: AccountId,
         authority_signer: AccountId,
     ) -> Result<HashType, ExecutionFailureKind> {
-        let account_ids = vec![definition_account_id];
-        let instruction = Instruction::RevokeAuthority { authority_signer };
+        let account_ids = vec![definition_account_id, authority_signer];
+        let instruction = Instruction::RevokeAuthority;
 
         let nonces = self
             .0
@@ -965,8 +962,16 @@ impl Token<'_> {
             .key_chain()
             .pub_account_signing_key(definition_account_id)
             .ok_or(ExecutionFailureKind::KeyNotFoundError)?;
-        let witness_set =
-            nssa::public_transaction::WitnessSet::for_message(&message, &[definition_sk]);
+        let authority_sk = self
+            .0
+            .storage
+            .key_chain()
+            .pub_account_signing_key(authority_signer)
+            .ok_or(ExecutionFailureKind::KeyNotFoundError)?;
+        let witness_set = nssa::public_transaction::WitnessSet::for_message(
+            &message,
+            &[definition_sk, authority_sk],
+        );
 
         let tx = nssa::PublicTransaction::new(message, witness_set);
 

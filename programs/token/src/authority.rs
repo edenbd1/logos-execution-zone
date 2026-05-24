@@ -1,3 +1,8 @@
+#![expect(
+    clippy::needless_pass_by_value,
+    reason = "authority_account comes from pre_states array destructuring and matches the codebase convention"
+)]
+
 use nssa_core::{
     account::{Account, AccountId, AccountWithMetadata, Data},
     program::{AccountPostState, Claim},
@@ -51,12 +56,16 @@ pub fn new_fungible_definition_with_authority(
 pub fn mint_with_authority(
     definition_account: AccountWithMetadata,
     user_holding_account: AccountWithMetadata,
+    authority_account: AccountWithMetadata,
     amount_to_mint: u128,
-    authority_signer: AccountId,
 ) -> Vec<AccountPostState> {
     assert!(
         definition_account.is_authorized,
         "Definition authorization is missing"
+    );
+    assert!(
+        authority_account.is_authorized,
+        "Authority signer authorization is missing"
     );
 
     let mut definition = TokenDefinition::try_from(&definition_account.account.data)
@@ -65,7 +74,7 @@ pub fn mint_with_authority(
     let authority = definition
         .authority()
         .expect("Token definition must have an authority");
-    authority.gate(authority_signer);
+    authority.gate(authority_account.account_id);
 
     let mut holding = if user_holding_account.account == Account::default() {
         TokenHolding::zeroized_from_definition(definition_account.account_id, &definition)
@@ -111,12 +120,16 @@ pub fn mint_with_authority(
 #[must_use]
 pub fn rotate_authority(
     definition_account: AccountWithMetadata,
+    authority_account: AccountWithMetadata,
     new_authority: AccountId,
-    authority_signer: AccountId,
 ) -> Vec<AccountPostState> {
     assert!(
         definition_account.is_authorized,
         "Definition authorization is missing"
+    );
+    assert!(
+        authority_account.is_authorized,
+        "Authority signer authorization is missing"
     );
 
     let mut definition = TokenDefinition::try_from(&definition_account.account.data)
@@ -125,7 +138,7 @@ pub fn rotate_authority(
     let authority = definition
         .authority_mut()
         .expect("Token definition must have an authority");
-    authority.rotate(authority_signer, new_authority);
+    authority.rotate(authority_account.account_id, new_authority);
 
     let mut definition_post = definition_account.account;
     definition_post.data = Data::from(&definition);
@@ -136,11 +149,15 @@ pub fn rotate_authority(
 #[must_use]
 pub fn revoke_authority(
     definition_account: AccountWithMetadata,
-    authority_signer: AccountId,
+    authority_account: AccountWithMetadata,
 ) -> Vec<AccountPostState> {
     assert!(
         definition_account.is_authorized,
         "Definition authorization is missing"
+    );
+    assert!(
+        authority_account.is_authorized,
+        "Authority signer authorization is missing"
     );
 
     let mut definition = TokenDefinition::try_from(&definition_account.account.data)
@@ -149,7 +166,7 @@ pub fn revoke_authority(
     let authority = definition
         .authority_mut()
         .expect("Token definition must have an authority");
-    authority.revoke(authority_signer);
+    authority.revoke(authority_account.account_id);
 
     let mut definition_post = definition_account.account;
     definition_post.data = Data::from(&definition);

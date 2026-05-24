@@ -1084,6 +1084,14 @@ fn make_authority_definition(authority: Authority) -> AccountWithMetadata {
     }
 }
 
+fn make_authority_signer(id: AccountId, authorized: bool) -> AccountWithMetadata {
+    AccountWithMetadata {
+        account: Account::default(),
+        is_authorized: authorized,
+        account_id: id,
+    }
+}
+
 #[test]
 fn new_definition_with_authority_succeeds() {
     let definition_account = AccountForTests::definition_account_uninit();
@@ -1118,16 +1126,40 @@ fn new_definition_with_authority_succeeds() {
 }
 
 #[test]
+#[should_panic(expected = "Definition target account must have default values")]
+fn new_definition_with_authority_non_default_definition_fails() {
+    let definition_account = AccountForTests::definition_account_auth();
+    let holding_account = AccountForTests::holding_account_uninit();
+    let _post = new_fungible_definition_with_authority(
+        definition_account,
+        holding_account,
+        String::from("test"),
+        100,
+        authority_admin_id(),
+    );
+}
+
+#[test]
+#[should_panic(expected = "Holding target account must have default values")]
+fn new_definition_with_authority_non_default_holding_fails() {
+    let definition_account = AccountForTests::definition_account_uninit();
+    let holding_account = AccountForTests::holding_account_init();
+    let _post = new_fungible_definition_with_authority(
+        definition_account,
+        holding_account,
+        String::from("test"),
+        100,
+        authority_admin_id(),
+    );
+}
+
+#[test]
 fn mint_with_authority_succeeds() {
     let definition_account = make_authority_definition(Authority::new(authority_admin_id()));
     let holding_account = AccountForTests::holding_account_uninit();
+    let signer = make_authority_signer(authority_admin_id(), true);
 
-    let post_states = mint_with_authority(
-        definition_account,
-        holding_account,
-        500,
-        authority_admin_id(),
-    );
+    let post_states = mint_with_authority(definition_account, holding_account, signer, 500);
 
     let [def_post, holding_post] = post_states.try_into().unwrap();
     let def: TokenDefinition = TokenDefinition::try_from(&def_post.account().data).unwrap();
@@ -1149,13 +1181,19 @@ fn mint_with_authority_succeeds() {
 fn mint_with_authority_wrong_signer_panics() {
     let definition_account = make_authority_definition(Authority::new(authority_admin_id()));
     let holding_account = AccountForTests::holding_account_uninit();
+    let signer = make_authority_signer(authority_other_id(), true);
 
-    let _post_states = mint_with_authority(
-        definition_account,
-        holding_account,
-        500,
-        authority_other_id(),
-    );
+    let _post_states = mint_with_authority(definition_account, holding_account, signer, 500);
+}
+
+#[test]
+#[should_panic(expected = "Authority signer authorization is missing")]
+fn mint_with_authority_unauthorized_account_panics() {
+    let definition_account = make_authority_definition(Authority::new(authority_admin_id()));
+    let holding_account = AccountForTests::holding_account_uninit();
+    let signer = make_authority_signer(authority_admin_id(), false);
+
+    let _post_states = mint_with_authority(definition_account, holding_account, signer, 500);
 }
 
 #[test]
@@ -1163,24 +1201,36 @@ fn mint_with_authority_wrong_signer_panics() {
 fn mint_after_revoke_panics() {
     let definition_account = make_authority_definition(Authority::renounced());
     let holding_account = AccountForTests::holding_account_uninit();
+    let signer = make_authority_signer(authority_admin_id(), true);
 
-    let _post_states = mint_with_authority(
-        definition_account,
-        holding_account,
-        500,
-        authority_admin_id(),
-    );
+    let _post_states = mint_with_authority(definition_account, holding_account, signer, 500);
+}
+
+#[test]
+#[should_panic(expected = "Token definition must have an authority")]
+fn mint_with_authority_on_plain_fungible_panics() {
+    let definition_account = AccountForTests::definition_account_auth();
+    let holding_account = AccountForTests::holding_account_uninit();
+    let signer = make_authority_signer(authority_admin_id(), true);
+
+    let _post_states = mint_with_authority(definition_account, holding_account, signer, 500);
+}
+
+#[test]
+#[should_panic(expected = "Use MintWithAuthority for authority-gated tokens")]
+fn regular_mint_on_authority_token_panics() {
+    let definition_account = make_authority_definition(Authority::new(authority_admin_id()));
+    let holding_account = AccountForTests::holding_account_uninit();
+
+    let _post_states = mint(definition_account, holding_account, 500);
 }
 
 #[test]
 fn rotate_authority_succeeds() {
     let definition_account = make_authority_definition(Authority::new(authority_admin_id()));
+    let signer = make_authority_signer(authority_admin_id(), true);
 
-    let post_states = rotate_authority(
-        definition_account,
-        authority_new_admin_id(),
-        authority_admin_id(),
-    );
+    let post_states = rotate_authority(definition_account, signer, authority_new_admin_id());
 
     let [def_post] = post_states.try_into().unwrap();
     let def: TokenDefinition = TokenDefinition::try_from(&def_post.account().data).unwrap();
@@ -1196,19 +1246,17 @@ fn rotate_authority_succeeds() {
 #[should_panic(expected = "Unauthorized")]
 fn rotate_authority_wrong_signer_panics() {
     let definition_account = make_authority_definition(Authority::new(authority_admin_id()));
+    let signer = make_authority_signer(authority_other_id(), true);
 
-    let _post_states = rotate_authority(
-        definition_account,
-        authority_new_admin_id(),
-        authority_other_id(),
-    );
+    let _post_states = rotate_authority(definition_account, signer, authority_new_admin_id());
 }
 
 #[test]
 fn revoke_authority_succeeds() {
     let definition_account = make_authority_definition(Authority::new(authority_admin_id()));
+    let signer = make_authority_signer(authority_admin_id(), true);
 
-    let post_states = revoke_authority(definition_account, authority_admin_id());
+    let post_states = revoke_authority(definition_account, signer);
 
     let [def_post] = post_states.try_into().unwrap();
     let def: TokenDefinition = TokenDefinition::try_from(&def_post.account().data).unwrap();
@@ -1224,19 +1272,17 @@ fn revoke_authority_succeeds() {
 #[should_panic(expected = "Unauthorized")]
 fn revoke_authority_wrong_signer_panics() {
     let definition_account = make_authority_definition(Authority::new(authority_admin_id()));
+    let signer = make_authority_signer(authority_other_id(), true);
 
-    let _post_states = revoke_authority(definition_account, authority_other_id());
+    let _post_states = revoke_authority(definition_account, signer);
 }
 
 #[test]
 fn rotate_then_mint_with_new_admin_succeeds() {
     let definition_account = make_authority_definition(Authority::new(authority_admin_id()));
+    let signer = make_authority_signer(authority_admin_id(), true);
 
-    let post_states = rotate_authority(
-        definition_account,
-        authority_new_admin_id(),
-        authority_admin_id(),
-    );
+    let post_states = rotate_authority(definition_account, signer, authority_new_admin_id());
 
     let [def_post] = post_states.try_into().unwrap();
     let rotated_definition = AccountWithMetadata {
@@ -1246,12 +1292,9 @@ fn rotate_then_mint_with_new_admin_succeeds() {
     };
 
     let holding_account = AccountForTests::holding_account_uninit();
-    let mint_post_states = mint_with_authority(
-        rotated_definition,
-        holding_account,
-        200,
-        authority_new_admin_id(),
-    );
+    let new_signer = make_authority_signer(authority_new_admin_id(), true);
+    let mint_post_states =
+        mint_with_authority(rotated_definition, holding_account, new_signer, 200);
 
     let [def_final, holding_final] = mint_post_states.try_into().unwrap();
     let def: TokenDefinition = TokenDefinition::try_from(&def_final.account().data).unwrap();
@@ -1272,10 +1315,40 @@ fn rotate_then_mint_with_new_admin_succeeds() {
 #[should_panic(expected = "Renounced")]
 fn rotate_after_revoke_panics() {
     let definition_account = make_authority_definition(Authority::renounced());
+    let signer = make_authority_signer(authority_admin_id(), true);
 
-    let _post_states = rotate_authority(
-        definition_account,
-        authority_new_admin_id(),
-        authority_admin_id(),
-    );
+    let _post_states = rotate_authority(definition_account, signer, authority_new_admin_id());
+}
+
+#[test]
+fn burn_fungible_with_authority_succeeds() {
+    let definition_account = make_authority_definition(Authority::new(authority_admin_id()));
+    let holding_account = AccountWithMetadata {
+        account: Account {
+            program_owner: [5_u32; 8],
+            balance: 0_u128,
+            data: Data::from(&TokenHolding::Fungible {
+                definition_id: IdForTests::pool_definition_id(),
+                balance: 500,
+            }),
+            nonce: 0_u128.into(),
+        },
+        is_authorized: true,
+        account_id: IdForTests::holding_id(),
+    };
+
+    let post_states = burn(definition_account, holding_account, 200);
+    let [def_post, holding_post] = post_states.try_into().unwrap();
+    let def: TokenDefinition = TokenDefinition::try_from(&def_post.account().data).unwrap();
+    match def {
+        TokenDefinition::FungibleWithAuthority { total_supply, .. } => {
+            assert_eq!(total_supply, 800);
+        }
+        _ => panic!("Expected FungibleWithAuthority"),
+    }
+    let holding: TokenHolding = TokenHolding::try_from(&holding_post.account().data).unwrap();
+    match holding {
+        TokenHolding::Fungible { balance, .. } => assert_eq!(balance, 300),
+        _ => panic!("Expected Fungible holding"),
+    }
 }
