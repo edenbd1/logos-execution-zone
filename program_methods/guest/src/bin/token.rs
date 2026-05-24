@@ -98,31 +98,29 @@ fn main() {
             )
         }
         Instruction::MintWithAuthority { amount_to_mint } => {
-            let [definition_account, user_holding_account, authority_account] = pre_states
+            let [definition_account, user_holding_account] = pre_states
                 .try_into()
-                .expect("MintWithAuthority requires exactly three accounts");
+                .expect("MintWithAuthority requires exactly two accounts");
             token_program::authority::mint_with_authority(
                 definition_account,
                 user_holding_account,
-                authority_account,
                 amount_to_mint,
             )
         }
         Instruction::RotateAuthority { new_authority } => {
-            let [definition_account, authority_account] = pre_states
+            let [definition_account] = pre_states
                 .try_into()
-                .expect("RotateAuthority requires exactly two accounts");
+                .expect("RotateAuthority requires exactly one account");
             token_program::authority::rotate_authority(
                 definition_account,
-                authority_account,
                 new_authority,
             )
         }
         Instruction::RevokeAuthority => {
-            let [definition_account, authority_account] = pre_states
+            let [definition_account] = pre_states
                 .try_into()
-                .expect("RevokeAuthority requires exactly two accounts");
-            token_program::authority::revoke_authority(definition_account, authority_account)
+                .expect("RevokeAuthority requires exactly one account");
+            token_program::authority::revoke_authority(definition_account)
         }
     };
 

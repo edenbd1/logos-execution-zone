@@ -836,16 +836,16 @@ impl Token<'_> {
         definition_account_id: AccountId,
         holder_account_id: AccountId,
         amount: u128,
-        authority_signer: AccountId,
+        _authority_signer: AccountId,
     ) -> Result<HashType, ExecutionFailureKind> {
-        let account_ids = vec![definition_account_id, holder_account_id, authority_signer];
+        let account_ids = vec![definition_account_id, holder_account_id];
         let instruction = Instruction::MintWithAuthority {
             amount_to_mint: amount,
         };
 
-        let nonces = self
+        let mut nonces = self
             .0
-            .get_accounts_nonces(vec![definition_account_id, authority_signer])
+            .get_accounts_nonces(vec![definition_account_id])
             .await
             .map_err(ExecutionFailureKind::SequencerError)?;
 
@@ -858,13 +858,20 @@ impl Token<'_> {
             .ok_or(ExecutionFailureKind::KeyNotFoundError)?;
         private_keys.push(definition_sk);
 
-        let authority_sk = self
+        if let Some(holder_sk) = self
             .0
             .storage
             .key_chain()
-            .pub_account_signing_key(authority_signer)
-            .ok_or(ExecutionFailureKind::KeyNotFoundError)?;
-        private_keys.push(authority_sk);
+            .pub_account_signing_key(holder_account_id)
+        {
+            private_keys.push(holder_sk);
+            let holder_nonces = self
+                .0
+                .get_accounts_nonces(vec![holder_account_id])
+                .await
+                .map_err(ExecutionFailureKind::SequencerError)?;
+            nonces.extend(holder_nonces);
+        }
 
         let message = nssa::public_transaction::Message::try_new(
             Program::token().id(),
@@ -889,9 +896,9 @@ impl Token<'_> {
         &self,
         definition_account_id: AccountId,
         new_authority: AccountId,
-        authority_signer: AccountId,
+        _authority_signer: AccountId,
     ) -> Result<HashType, ExecutionFailureKind> {
-        let account_ids = vec![definition_account_id, authority_signer];
+        let account_ids = vec![definition_account_id];
         let instruction = Instruction::RotateAuthority { new_authority };
 
         let nonces = self
@@ -900,6 +907,13 @@ impl Token<'_> {
             .await
             .map_err(ExecutionFailureKind::SequencerError)?;
 
+        let definition_sk = self
+            .0
+            .storage
+            .key_chain()
+            .pub_account_signing_key(definition_account_id)
+            .ok_or(ExecutionFailureKind::KeyNotFoundError)?;
+
         let message = nssa::public_transaction::Message::try_new(
             Program::token().id(),
             account_ids,
@@ -907,23 +921,8 @@ impl Token<'_> {
             instruction,
         )
         .unwrap();
-
-        let definition_sk = self
-            .0
-            .storage
-            .key_chain()
-            .pub_account_signing_key(definition_account_id)
-            .ok_or(ExecutionFailureKind::KeyNotFoundError)?;
-        let authority_sk = self
-            .0
-            .storage
-            .key_chain()
-            .pub_account_signing_key(authority_signer)
-            .ok_or(ExecutionFailureKind::KeyNotFoundError)?;
-        let witness_set = nssa::public_transaction::WitnessSet::for_message(
-            &message,
-            &[definition_sk, authority_sk],
-        );
+        let witness_set =
+            nssa::public_transaction::WitnessSet::for_message(&message, &[definition_sk]);
 
         let tx = nssa::PublicTransaction::new(message, witness_set);
 
@@ -937,9 +936,9 @@ impl Token<'_> {
     pub async fn send_revoke_authority(
         &self,
         definition_account_id: AccountId,
-        authority_signer: AccountId,
+        _authority_signer: AccountId,
     ) -> Result<HashType, ExecutionFailureKind> {
-        let account_ids = vec![definition_account_id, authority_signer];
+        let account_ids = vec![definition_account_id];
         let instruction = Instruction::RevokeAuthority;
 
         let nonces = self
@@ -948,6 +947,13 @@ impl Token<'_> {
             .await
             .map_err(ExecutionFailureKind::SequencerError)?;
 
+        let definition_sk = self
+            .0
+            .storage
+            .key_chain()
+            .pub_account_signing_key(definition_account_id)
+            .ok_or(ExecutionFailureKind::KeyNotFoundError)?;
+
         let message = nssa::public_transaction::Message::try_new(
             Program::token().id(),
             account_ids,
@@ -955,23 +961,8 @@ impl Token<'_> {
             instruction,
         )
         .unwrap();
-
-        let definition_sk = self
-            .0
-            .storage
-            .key_chain()
-            .pub_account_signing_key(definition_account_id)
-            .ok_or(ExecutionFailureKind::KeyNotFoundError)?;
-        let authority_sk = self
-            .0
-            .storage
-            .key_chain()
-            .pub_account_signing_key(authority_signer)
-            .ok_or(ExecutionFailureKind::KeyNotFoundError)?;
-        let witness_set = nssa::public_transaction::WitnessSet::for_message(
-            &message,
-            &[definition_sk, authority_sk],
-        );
+        let witness_set =
+            nssa::public_transaction::WitnessSet::for_message(&message, &[definition_sk]);
 
         let tx = nssa::PublicTransaction::new(message, witness_set);
 
