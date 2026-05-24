@@ -87,31 +87,30 @@
       "name": "MintWithAuthority",
       "accounts": [
         { "name": "definition", "isMut": true, "isSigner": true },
-        { "name": "holding", "isMut": true, "isSigner": false }
+        { "name": "holding", "isMut": true, "isSigner": false },
+        { "name": "authority_signer", "isMut": false, "isSigner": true }
       ],
       "args": [
-        { "name": "amount_to_mint", "type": "u128" },
-        { "name": "authority_signer", "type": "publicKey" }
+        { "name": "amount_to_mint", "type": "u128" }
       ]
     },
     {
       "name": "RotateAuthority",
       "accounts": [
-        { "name": "definition", "isMut": true, "isSigner": true }
+        { "name": "definition", "isMut": true, "isSigner": true },
+        { "name": "authority_signer", "isMut": false, "isSigner": true }
       ],
       "args": [
-        { "name": "new_authority", "type": "publicKey" },
-        { "name": "authority_signer", "type": "publicKey" }
+        { "name": "new_authority", "type": "publicKey" }
       ]
     },
     {
       "name": "RevokeAuthority",
       "accounts": [
-        { "name": "definition", "isMut": true, "isSigner": true }
+        { "name": "definition", "isMut": true, "isSigner": true },
+        { "name": "authority_signer", "isMut": false, "isSigner": true }
       ],
-      "args": [
-        { "name": "authority_signer", "type": "publicKey" }
-      ]
+      "args": []
     }
   ],
   "accounts": [

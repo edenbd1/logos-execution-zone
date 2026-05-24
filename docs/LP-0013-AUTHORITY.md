@@ -26,14 +26,20 @@ The `Authority` wrapper enforces three invariants:
 2. Rotation atomically replaces the admin — the old admin is immediately rejected.
 3. Revocation is **terminal** — the `None` state cannot be reversed.
 
+### Security Model
+
+Authority is verified **cryptographically** at the account level, not via instruction data. The `authority_signer` is a separate `pre_state` account whose `is_authorized` flag is checked by the runtime. This means the authority public key is never passed as an instruction argument — it is always resolved from a signed account in the transaction's account list, preventing spoofing.
+
 ### New Instruction Variants
 
 | Instruction | Accounts | Description |
 |---|---|---|
 | `NewFungibleDefinitionWithAuthority` | definition (auth), holding (auth) | Creates a `FungibleWithAuthority` token definition with an initial supply and mint authority. |
-| `MintWithAuthority` | definition (auth), holding | Mints tokens gated by the recorded authority. Panics with `Unauthorized` or `Renounced`. |
-| `RotateAuthority` | definition (auth) | Replaces the current authority with a new one. Atomic single-field write. |
-| `RevokeAuthority` | definition (auth) | Permanently revokes the authority. Sets the admin to `None` (terminal). |
+| `MintWithAuthority` | definition (auth), holding, authority_signer (auth) | Mints tokens gated by the recorded authority. Panics with `Unauthorized` or `Renounced`. |
+| `RotateAuthority` | definition (auth), authority_signer (auth) | Replaces the current authority with a new one. Atomic single-field write. |
+| `RevokeAuthority` | definition (auth), authority_signer (auth) | Permanently revokes the authority. Sets the admin to `None` (terminal). |
+
+> **Note:** The regular `Mint` instruction is **rejected** on `FungibleWithAuthority` tokens — callers must use `MintWithAuthority` instead. The `Burn` instruction works normally on `FungibleWithAuthority` tokens (any holder can burn their own tokens).
 
 ### `FungibleWithAuthority` Variant
 
@@ -70,6 +76,8 @@ The crate depends only on `nssa_core::account::AccountId` and is reusable by any
 | `ApprovalError::Renounced` | "Renounced: authority has been permanently revoked" | Any operation on a revoked authority |
 
 ## CLI Usage
+
+All CLI commands use `CliAccountMention` for account arguments, which supports both raw account IDs and human-readable labels with privacy-preserving display.
 
 ### Create token with authority
 
@@ -126,7 +134,7 @@ wallet token revoke-authority \
 
 ## Testing
 
-### Unit Tests (44 total)
+### Token Program Tests (50 total)
 ```bash
 cargo test -p token_program
 ```
@@ -136,10 +144,7 @@ cargo test -p token_program
 cargo test -p lez-approval
 ```
 
-### Integration Tests (5 test cases)
-```bash
-cargo nextest run -p integration_tests --test token_authority -j 1
-```
+**63 tests total** (13 lez-approval + 50 token_program).
 
 ### End-to-End Demo
 ```bash

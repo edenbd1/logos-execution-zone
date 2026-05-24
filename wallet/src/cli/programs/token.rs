@@ -102,43 +102,54 @@ pub enum TokenProgramAgnosticSubcommand {
     },
     /// Create a new token with a mint authority.
     NewWithAuthority {
+        /// Either 32 byte base58 account id string with privacy prefix or a label.
         #[arg(long)]
-        definition_account_id: AccountId,
+        definition_account_id: CliAccountMention,
+        /// Either 32 byte base58 account id string with privacy prefix or a label.
         #[arg(long)]
-        supply_account_id: AccountId,
+        supply_account_id: CliAccountMention,
         #[arg(short, long)]
         name: String,
         #[arg(long)]
         initial_supply: u128,
+        /// Either 32 byte base58 account id string with privacy prefix or a label.
         #[arg(long)]
-        authority: AccountId,
+        authority: CliAccountMention,
     },
     /// Mint tokens gated by the recorded mint authority.
     MintWithAuthority {
+        /// Either 32 byte base58 account id string with privacy prefix or a label.
         #[arg(long)]
-        definition: AccountId,
+        definition: CliAccountMention,
+        /// Either 32 byte base58 account id string with privacy prefix or a label.
         #[arg(long)]
-        holder: AccountId,
+        holder: CliAccountMention,
         #[arg(long)]
         amount: u128,
+        /// Either 32 byte base58 account id string with privacy prefix or a label.
         #[arg(long)]
-        authority_signer: AccountId,
+        authority_signer: CliAccountMention,
     },
     /// Rotate the mint authority to a new admin.
     RotateAuthority {
+        /// Either 32 byte base58 account id string with privacy prefix or a label.
         #[arg(long)]
-        definition: AccountId,
+        definition: CliAccountMention,
+        /// Either 32 byte base58 account id string with privacy prefix or a label.
         #[arg(long)]
-        new_authority: AccountId,
+        new_authority: CliAccountMention,
+        /// Either 32 byte base58 account id string with privacy prefix or a label.
         #[arg(long)]
-        authority_signer: AccountId,
+        authority_signer: CliAccountMention,
     },
     /// Permanently revoke the mint authority (makes supply fixed).
     RevokeAuthority {
+        /// Either 32 byte base58 account id string with privacy prefix or a label.
         #[arg(long)]
-        definition: AccountId,
+        definition: CliAccountMention,
+        /// Either 32 byte base58 account id string with privacy prefix or a label.
         #[arg(long)]
-        authority_signer: AccountId,
+        authority_signer: CliAccountMention,
     },
 }
 
@@ -447,6 +458,24 @@ impl WalletSubcommand for TokenProgramAgnosticSubcommand {
                 initial_supply,
                 authority,
             } => {
+                let definition_account_id = match definition_account_id.resolve(wallet_core.storage())? {
+                    AccountIdWithPrivacy::Public(id) => id,
+                    AccountIdWithPrivacy::Private(_) => {
+                        anyhow::bail!("Authority operations require public accounts; `definition_account_id` must use the Public/ prefix");
+                    }
+                };
+                let supply_account_id = match supply_account_id.resolve(wallet_core.storage())? {
+                    AccountIdWithPrivacy::Public(id) => id,
+                    AccountIdWithPrivacy::Private(_) => {
+                        anyhow::bail!("Authority operations require public accounts; `supply_account_id` must use the Public/ prefix");
+                    }
+                };
+                let authority = match authority.resolve(wallet_core.storage())? {
+                    AccountIdWithPrivacy::Public(id) => id,
+                    AccountIdWithPrivacy::Private(_) => {
+                        anyhow::bail!("Authority operations require public accounts; `authority` must use the Public/ prefix");
+                    }
+                };
                 Token(wallet_core)
                     .send_new_definition_with_authority(
                         definition_account_id,
@@ -464,6 +493,24 @@ impl WalletSubcommand for TokenProgramAgnosticSubcommand {
                 amount,
                 authority_signer,
             } => {
+                let definition = match definition.resolve(wallet_core.storage())? {
+                    AccountIdWithPrivacy::Public(id) => id,
+                    AccountIdWithPrivacy::Private(_) => {
+                        anyhow::bail!("Authority operations require public accounts; `definition` must use the Public/ prefix");
+                    }
+                };
+                let holder = match holder.resolve(wallet_core.storage())? {
+                    AccountIdWithPrivacy::Public(id) => id,
+                    AccountIdWithPrivacy::Private(_) => {
+                        anyhow::bail!("Authority operations require public accounts; `holder` must use the Public/ prefix");
+                    }
+                };
+                let authority_signer = match authority_signer.resolve(wallet_core.storage())? {
+                    AccountIdWithPrivacy::Public(id) => id,
+                    AccountIdWithPrivacy::Private(_) => {
+                        anyhow::bail!("Authority operations require public accounts; `authority_signer` must use the Public/ prefix");
+                    }
+                };
                 Token(wallet_core)
                     .send_mint_with_authority(definition, holder, amount, authority_signer)
                     .await?;
@@ -474,6 +521,24 @@ impl WalletSubcommand for TokenProgramAgnosticSubcommand {
                 new_authority,
                 authority_signer,
             } => {
+                let definition = match definition.resolve(wallet_core.storage())? {
+                    AccountIdWithPrivacy::Public(id) => id,
+                    AccountIdWithPrivacy::Private(_) => {
+                        anyhow::bail!("Authority operations require public accounts; `definition` must use the Public/ prefix");
+                    }
+                };
+                let new_authority = match new_authority.resolve(wallet_core.storage())? {
+                    AccountIdWithPrivacy::Public(id) => id,
+                    AccountIdWithPrivacy::Private(_) => {
+                        anyhow::bail!("Authority operations require public accounts; `new_authority` must use the Public/ prefix");
+                    }
+                };
+                let authority_signer = match authority_signer.resolve(wallet_core.storage())? {
+                    AccountIdWithPrivacy::Public(id) => id,
+                    AccountIdWithPrivacy::Private(_) => {
+                        anyhow::bail!("Authority operations require public accounts; `authority_signer` must use the Public/ prefix");
+                    }
+                };
                 Token(wallet_core)
                     .send_rotate_authority(definition, new_authority, authority_signer)
                     .await?;
@@ -483,6 +548,18 @@ impl WalletSubcommand for TokenProgramAgnosticSubcommand {
                 definition,
                 authority_signer,
             } => {
+                let definition = match definition.resolve(wallet_core.storage())? {
+                    AccountIdWithPrivacy::Public(id) => id,
+                    AccountIdWithPrivacy::Private(_) => {
+                        anyhow::bail!("Authority operations require public accounts; `definition` must use the Public/ prefix");
+                    }
+                };
+                let authority_signer = match authority_signer.resolve(wallet_core.storage())? {
+                    AccountIdWithPrivacy::Public(id) => id,
+                    AccountIdWithPrivacy::Private(_) => {
+                        anyhow::bail!("Authority operations require public accounts; `authority_signer` must use the Public/ prefix");
+                    }
+                };
                 Token(wallet_core)
                     .send_revoke_authority(definition, authority_signer)
                     .await?;
