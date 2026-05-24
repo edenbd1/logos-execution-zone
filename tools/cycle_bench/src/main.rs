@@ -40,7 +40,7 @@ use nssa_core::{
 };
 use risc0_zkvm::{ExecutorEnv, default_executor, default_prover};
 use serde::Serialize;
-use token_core::{TokenDefinition, TokenHolding};
+use token_core::{Authority, TokenDefinition, TokenHolding};
 
 #[derive(Parser, Debug)]
 #[command(about = "Per-program executor and (optionally) prover cycle measurements")]
@@ -282,6 +282,62 @@ fn token_burn_pre_states() -> Vec<AccountWithMetadata> {
     vec![def, holding]
 }
 
+fn authority_admin_id() -> AccountId {
+    AccountId::new([50; 32])
+}
+
+fn token_definition_with_authority(
+    account_id: AccountId,
+    total_supply: u128,
+    is_authorized: bool,
+) -> AccountWithMetadata {
+    AccountWithMetadata {
+        account: Account {
+            program_owner: TOKEN_ID,
+            balance: 0,
+            data: Data::from(&TokenDefinition::FungibleWithAuthority {
+                name: String::from("bench"),
+                total_supply,
+                metadata_id: None,
+                authority: Authority::new(authority_admin_id()),
+            }),
+            nonce: 0_u128.into(),
+        },
+        is_authorized,
+        account_id,
+    }
+}
+
+fn authority_signer_account() -> AccountWithMetadata {
+    AccountWithMetadata {
+        account: Account::default(),
+        is_authorized: true,
+        account_id: authority_admin_id(),
+    }
+}
+
+fn token_mint_with_authority_pre_states() -> Vec<AccountWithMetadata> {
+    let def_id = AccountId::new([15; 32]);
+    let def = token_definition_with_authority(def_id, 100_000, true);
+    let holding = token_holding(def_id, AccountId::new([17; 32]), 1_000, false);
+    let signer = authority_signer_account();
+    vec![def, holding, signer]
+}
+
+fn token_rotate_authority_pre_states() -> Vec<AccountWithMetadata> {
+    let def_id = AccountId::new([15; 32]);
+    let def = token_definition_with_authority(def_id, 100_000, true);
+    let signer = authority_signer_account();
+    vec![def, signer]
+}
+
+fn token_revoke_authority_pre_states() -> Vec<AccountWithMetadata> {
+    let def_id = AccountId::new([15; 32]);
+    let def = token_definition_with_authority(def_id, 100_000, true);
+    let signer = authority_signer_account();
+    vec![def, signer]
+}
+
 fn clock_account(account_id: AccountId, block_id: u64) -> AccountWithMetadata {
     AccountWithMetadata {
         account: Account {
@@ -450,6 +506,34 @@ fn main() -> Result<()> {
             &token_core::Instruction::Burn {
                 amount_to_burn: 500,
             },
+        )?,
+        Case::new(
+            "token",
+            "MintWithAuthority",
+            TOKEN_ELF,
+            TOKEN_ID,
+            token_mint_with_authority_pre_states(),
+            &token_core::Instruction::MintWithAuthority {
+                amount_to_mint: 5_000,
+            },
+        )?,
+        Case::new(
+            "token",
+            "RotateAuthority",
+            TOKEN_ELF,
+            TOKEN_ID,
+            token_rotate_authority_pre_states(),
+            &token_core::Instruction::RotateAuthority {
+                new_authority: AccountId::new([99; 32]),
+            },
+        )?,
+        Case::new(
+            "token",
+            "RevokeAuthority",
+            TOKEN_ELF,
+            TOKEN_ID,
+            token_revoke_authority_pre_states(),
+            &token_core::Instruction::RevokeAuthority,
         )?,
         Case::new(
             "clock",
